@@ -48,3 +48,27 @@ The runner writes `results.json` and per-case samples, validation status,
 protocol transcripts and emulator logs under `--out`. Retain those with the
 compiler/source revisions and hashes of the measured binaries. These are CEmu
 measurements, not physical-device or release/CI validation.
+
+## Flash section order
+
+The final link uses `app_tools/flash_order.ld`. This requires GNU ld 2.43 or
+later with `--section-ordering-file` support, as provided by the nightly SDK.
+
+On top of KhiCAS `7344a65`, the combined CE Toolchain PRs #820–#823 were tested
+with ez80 Clang 22.1.8 (`4b7cc9a`), GNU ld 2.47.20260726, and CEmu's serial Flash
+model. These are summed parse, evaluation, and formatting times across 33
+validated cases per variant.
+
+| Variant | No ordering | Section order | Time reduction |
+| --- | ---: | ---: | ---: |
+| French Normal | 162.44 s | 158.83 s | 2.22% |
+| French Light | 160.35 s | 155.54 s | 3.00% |
+| English Normal | 158.88 s | 151.80 s | 4.46% |
+| English Light | 164.55 s | 155.34 s | 5.59% |
+
+All 34 cases produced matching results per variant, including the existing
+`ser1` validation failure. The app size and Flash start address matched within
+each pair. Individual results varied. In French Light, dense matrix power and
+dense eigenvalues and eigenvectors took about 5.5–5.9% longer. Measure again
+after compiler or code changes because Flash cache behavior depends on the
+binary layout.

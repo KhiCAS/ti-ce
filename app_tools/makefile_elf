@@ -11,6 +11,10 @@ APP_CONFIG_STAMP := $(OBJDIR)/.khicas-build-config
 APP_CONFIG := APPLANG=$(APPLANG) VARIANT=$(VARIANT) BENCHMARK=$(BENCHMARK) FEATURE_DEFS=$(strip $(FEATURE_DEFS)) EXTRA_CXX_SOURCES=$(strip $(EXTRA_CXX_SOURCES)) INLINE_THRESHOLDS=$(strip $(INLINE_THRESHOLDS)) LTOFLAGS=$(strip $(LTOFLAGS))
 APP_CONFIG_CURRENT := $(shell python3 -c "from pathlib import Path; import sys; p = Path(sys.argv[1]); print(p.read_text() if p.exists() else '')" $(call QUOTE_ARG,$(APP_CONFIG_STAMP)))
 
+FLASH_ORDER_FILE := $(APP_TOOLS_DIR)flash_order.ld
+$(BINDIR)/$(TARGETOBJ): override EXTRA_LDFLAGS += --section-ordering-file=$(call QUOTE_ARG,$(FLASH_ORDER_FILE))
+$(BINDIR)/$(TARGETOBJ): $(FLASH_ORDER_FILE)
+
 .PHONY: app install_prog
 app: $(STATIC_APP_8EK) install_prog
 install_prog: $(APP_SEGMENTS_STAMP) $(BINDIR)/INST.8xp
