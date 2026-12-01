@@ -6,6 +6,10 @@
 
 ## Recent changes
 
+- Normal builds can show step-by-step solutions with `showsteps(...)` and
+  build commands through the Assistant. Bernard Parisse adapted the steps
+  engine from [Tommy Bell's FlowCE](https://github.com/tommyb3ll/FlowCE),
+  which is licensed under the [GPL-3.0](https://github.com/tommyb3ll/FlowCE/blob/main/LICENSE).
 - Native 2D expression and matrix editing, with fractions, powers, roots,
 integrals, sums, limits and series templates. The editor uses the FlowCE
 layout and structural editing code adapted by Bernard Parisse.
@@ -58,6 +62,19 @@ An 8 KiB emergency reserve and a preallocated error value help interrupted
 calculations unwind under memory pressure. Recovery is best effort; some
 allocation failures still terminate the application.
 
+## Step-by-step calculations
+
+In a normal build, enter `showsteps(diff(x^2*sin(x),x))` or choose `showsteps(`
+from the Algebra menu. Use the up and down arrows to move through the steps.
+Press **ENTER** or **CLEAR** to return to the console and see the result in
+history. When a calculation has no supported explanation, KhiCAS still returns
+its result. For example, the bundled Giac returns the reduced matrix for
+`showsteps(rref(...))` and reports that steps are unavailable.
+
+Press **Down** on an empty console line, or choose **MATH → Assistant**, to
+build a command from a form. For supported commands, turn on the steps option
+in the form to wrap the command in `showsteps(...)`.
+
 ## Compilation:
 
 ### Prerequisites
@@ -83,11 +100,10 @@ Build one of the four language/feature combinations:
 
 Both editions include units, Laplace transforms, differential equations, the 2D
 editor, plots, variation tables and quadratic-form support. Normal also includes the
-spreadsheet, periodic table and approximate complex factorization. Light omits
-these to save Flash. Both use hybrid real polynomial factorization without the
-modular fallback (`NO_MODFACTOR`); difficult inputs can therefore remain partly
-factored. This is a size/capability tradeoff, not an equivalent replacement for
-the complete factorizer.
+spreadsheet, periodic table, approximate complex factorization, step-by-step
+calculations and the Assistant. Light omits these to save Flash. Both use hybrid
+real polynomial factorization without the modular fallback (`NO_MODFACTOR`).
+Difficult inputs can therefore remain partly factored.
 
 Use, for example, `make APPLANG=fr VARIANT=light` to build directly. Choose
 `APPLANG=en` or `fr`, and `VARIANT=normal` or `light`. The old

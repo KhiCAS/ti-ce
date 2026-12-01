@@ -28,7 +28,7 @@ endif
 ifneq ($(filter $(VARIANT),light l2),)
     FEATURE_DEFS += -DNO_APPROX_CFACTOR
 else ifeq ($(VARIANT),normal)
-    FEATURE_DEFS += -DWITH_PERIODIC -DWITH_SHEET
+    FEATURE_DEFS += -DWITH_PERIODIC -DWITH_SHEET -DWITH_STEPS -DASSISTANT
 else
     $(error VARIANT must be either 'normal' (default), 'light' or 'l2')
 endif

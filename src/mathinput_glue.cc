@@ -78,6 +78,27 @@ void mi_draw(const mi_layout & L,const char * s,int bx,int by,int x0,int y0,int 
       }
       if (x<x0 || x+o.w>x1 || y-f.asc<y0 || y+f.desc>y1)
         break; // text is drawn whole or not at all
+#ifdef WITH_STEPS
+      if (!o.lit && o.len==2 && ((unsigned char)s[o.pos]==0xc2 || (unsigned char)s[o.pos]==0xc3)){ // ± × · (showsteps): drawn, the fonts have none
+        const unsigned char c1=s[o.pos+1];
+        const int a=f.adv,sm=o.small,cx=x+a/2,mm=y-(sm?3:5),r=sm?2:3;
+        if (c1==0xb1){ // ±: a + above a -
+          const int l=x+1,rr=x+a-2,yp=y-(sm?5:6),hv=sm?2:3;
+          drawRectangle(l,yp,rr-l+1,1,MI_INK);
+          drawRectangle((l+rr)/2,yp-hv,1,2*hv+1,MI_INK);
+          drawRectangle(l,y-(sm?1:0),rr-l+1,1,MI_INK);
+          break;
+        }
+        if (c1==0x97){ // ×
+          for (int k=-r;k<=r;++k){ drawRectangle(cx+k,mm+k,1,1,MI_INK); drawRectangle(cx+k,mm-k,1,1,MI_INK); }
+          break;
+        }
+        if (c1==0xb7){ // ·
+          drawRectangle(cx-1,mm-1,2,2,MI_INK);
+          break;
+        }
+      }
+#endif
       if (o.lit && (!strcmp(o.lit,"pi") || !strcmp(o.lit,"oo"))){
         // drawn here in one glyph cell: text_print's pi is ~12 px wide and overlapped
         // the next glyph, oo would be two letters
@@ -531,3 +552,255 @@ bool mi_hist_draw(const char * s,bool output,int top,int height,int ymin,int yma
   }
   return true;
 }
+
+#ifdef WITH_STEPS
+#include <string>
+#include <vector>
+// ---------------------------------------------------------------- showsteps' screen
+// The steps of a calculation (showsteps.cc) down the screen: the problem, each step (its number
+// and title in blue, the rule's formula in the small font, its math in 2D), the answer in a box.
+// The step being read has a blue bar on its left: up/down (left/right) go to the step before /
+// after, a line wider than the screen is scrolled with left/right first. EXIT, EXE, OK: back.
+struct mi_sv_line { std::string s; int kind,indent,asc,desc,w; }; // kind 0: a title, 1: 2D, 2: 2D small
+struct mi_sv_block { std::vector<mi_sv_line> l; int top,h,w; bool box; };
+static const int MI_SV_TH=14; // a title's row
+static void mi_sv_build(const mi_sv_line & l,mi_metrics & m,mi_layout & L){
+  mi_hist_metrics(m,true);
+  if (l.kind==2)
+    m.flags|=MI_F_SMALL;
+  mi_build(l.s.c_str(),l.s.size(),-1,m,L);
+}
+// s split at its top-level = (kept at the start of a piece) and , (kept at the end)
+static void mi_sv_pieces(const std::string & s,std::vector<std::string> & p){
+  int d=0,a=0;
+  bool q=false;
+  const int n=s.size();
+  for (int i=0;i<n;++i){
+    const char c=s[i];
+    if (c=='"')
+      q=!q;
+    if (q)
+      continue;
+    if (c=='(' || c=='[' || c=='{')
+      ++d;
+    else if (c==')' || c==']' || c=='}')
+      --d;
+    else if (d==0 && c=='=' && i>a && !strchr("<>!:=",s[i-1]) && (i+1>=n || s[i+1]!='=')){
+      p.push_back(s.substr(a,i-a));
+      a=i;
+    }
+    else if (d==0 && c==',' && i+1<n){
+      p.push_back(s.substr(a,i+1-a));
+      a=i+1;
+    }
+  }
+  p.push_back(s.substr(a,s.size()-a)); // (uSTL on the eZ80: substr(o) with o>0 wraps)
+}
+// the lines of math s at indent x0: in the big font if it fits, else in the small one, else
+// cut at its = and , (as many pieces on a line as fit); small: the small font only
+static void mi_sv_math(mi_sv_block & b,const std::string & s,int x0,bool small){
+  const int W=LCD_WIDTH_PX-6-x0;
+  mi_metrics m;
+  mi_layout L;
+  mi_sv_line l;
+  l.indent=x0;
+  for (int k=small?2:1;k<=2;++k){
+    l.s=s;
+    l.kind=k;
+    mi_sv_build(l,m,L);
+    if (L.width<=W || k==2)
+      break;
+  }
+  if (L.width<=W){
+    l.asc=L.asc; l.desc=L.desc; l.w=L.width;
+    b.l.push_back(l);
+    return;
+  }
+  std::vector<std::string> p;
+  mi_sv_pieces(s,p);
+  for (size_t i=0;i<p.size();){ // the longest run of pieces that fits (one at least)
+    size_t j=i+1;
+    std::string t=p[i];
+    l.s=t;
+    mi_sv_build(l,m,L);
+    int asc=L.asc,desc=L.desc,w=L.width;
+    for (;j<p.size();++j){
+      l.s=t+p[j];
+      mi_sv_build(l,m,L);
+      if (L.width>W)
+        break;
+      t=l.s;
+      asc=L.asc; desc=L.desc; w=L.width;
+    }
+    l.s=t; l.asc=asc; l.desc=desc; l.w=w;
+    l.indent=i?x0+8:x0; // the next lines of the same math a bit to the right
+    b.l.push_back(l);
+    i=j;
+  }
+}
+static void mi_sv_title(mi_sv_block & b,const char * t,int x0){ // (on lines: cut between words)
+  const int W=LCD_WIDTH_PX-4-x0;
+  std::string s(t),cur;
+  for (size_t i=0;i<=s.size();){
+    size_t j=s.find_first_of(" \n",i);
+    if (j==std::string::npos) j=s.size();
+    const std::string w=s.substr(i,j-i);
+    const std::string c=cur.empty()?w:cur+" "+w;
+    if (!cur.empty() && os_draw_string_small(0,0,COLOR_BLACK,COLOR_WHITE,c.c_str(),true)>W){
+      mi_sv_line l;
+      l.s=cur; l.kind=0; l.indent=x0; l.asc=MI_SV_TH; l.desc=0; l.w=0;
+      b.l.push_back(l);
+      cur=w;
+    }
+    else cur=c;
+    if (j<s.size() && s[j]=='\n'){
+      mi_sv_line l;
+      l.s=cur; l.kind=0; l.indent=x0; l.asc=MI_SV_TH; l.desc=0; l.w=0;
+      b.l.push_back(l);
+      cur.clear();
+    }
+    i=j+1;
+  }
+  if (!cur.empty() || b.l.empty()){
+    mi_sv_line l;
+    l.s=cur; l.kind=0; l.indent=x0; l.asc=MI_SV_TH; l.desc=0; l.w=0;
+    b.l.push_back(l);
+  }
+}
+bool mi_steps_view(const char * problem,const char * const * title,const char * const * formula,const char * const * math,const int * depth,int n,const char * answer,bool fr){
+  std::vector<mi_sv_block> B(n+2);
+  int num=0;
+  for (int i=0;i<n+2;++i){
+    mi_sv_block & b=B[i];
+    b.box=i==n+1;
+    if (i==0){
+      mi_sv_title(b,fr?"Probleme":"Problem",6);
+      mi_sv_math(b,problem,10,false);
+    }
+    else if (i<=n){
+      const int x0=8+10*depth[i-1];
+      if (title[i-1] && *title[i-1]){
+        char buf[160];
+        snprintf(buf,sizeof(buf),"%d. %s",++num,title[i-1]);
+        mi_sv_title(b,buf,x0);
+        if (formula[i-1] && *formula[i-1])
+          mi_sv_math(b,formula[i-1],x0+18,true); // well to the right: its integral sign not under the math's
+      }
+      if (math[i-1] && *math[i-1]) // (a step of giac's text only: no math)
+        mi_sv_math(b,math[i-1],x0+2,false);
+    }
+    else {
+      mi_sv_title(b,fr?"Resultat":"Answer",6);
+      mi_sv_math(b,answer,14,false);
+    }
+    int h=b.box?6:2,w=0;
+    for (size_t k=0;k<b.l.size();++k){
+      h+=b.l[k].asc+b.l[k].desc+(b.l[k].kind?6:0); // 2D: 3 px above and below (an integral sign's ends)
+      if (b.l[k].indent+b.l[k].w>w)
+        w=b.l[k].indent+b.l[k].w;
+    }
+    b.h=h;
+    b.w=w;
+    b.top=i?B[i-1].top+B[i-1].h+4:2;
+  }
+  const int H=LCD_HEIGHT_PX-STATUS_AREA_PX,Y0=STATUS_AREA_PX; // (TI: the fills and mi_draw on the screen, y0 below the status line; the text functions add it)
+  int cur=0,scroll=0,hs=0; // the step being read, the screen's first row, its horizontal scroll
+  for (;;){
+    const mi_sv_block & c=B[cur];
+    if (c.h+4>H){ // taller than the screen: scrolled inside it (up/down)
+      if (scroll<c.top-2)
+        scroll=c.top-2;
+      if (scroll>c.top+c.h+2-H)
+        scroll=c.top+c.h+2-H;
+    }
+    else if (c.top-2<scroll)
+      scroll=c.top-2;
+    else if (c.top+c.h+2>scroll+H)
+      scroll=c.top+c.h+2-H;
+    const int over=c.w-(LCD_WIDTH_PX-4); // the current step wider than the screen: hs px scrolled
+    if (hs>over)
+      hs=over>0?over:0;
+    char msg[64];
+    if (cur>0 && cur<=n)
+      snprintf(msg,sizeof(msg),fr?"Etape %d/%d, esc: quitter":"Step %d/%d, esc: quit",cur,n);
+    else
+      snprintf(msg,sizeof(msg),fr?"haut/bas: etapes, esc: quitter":"up/down: steps, esc: quit");
+    for (size_t k=strlen(msg);k<34;++k) // blanks: no end of a longer message left
+      msg[k]=' ';
+    msg[34]=0;
+    statuslinemsg(msg);
+    drawRectangle(0,Y0,LCD_WIDTH_PX,H,COLOR_WHITE);
+    for (int i=0;i<n+2;++i){
+      const mi_sv_block & b=B[i];
+      const int y0=b.top-scroll,dx=i==cur?-hs:0;
+      if (y0+b.h<=0 || y0>=H)
+        continue;
+      if (i==cur){
+        const int a=y0<0?0:y0,z=y0+b.h>H?H:y0+b.h;
+        drawRectangle(0,Y0+a,3,z-a,COLOR_BLUE);
+      }
+      int y=y0+(b.box?3:1);
+      for (size_t k=0;k<b.l.size();++k){
+        const mi_sv_line & l=b.l[k];
+        if (l.kind==0){
+          if (y>=0 && y+MI_SV_TH<=H)
+            os_draw_string_small(l.indent,y,COLOR_BLUE,COLOR_WHITE,l.s.c_str(),false);
+          y+=MI_SV_TH;
+          continue;
+        }
+        mi_metrics m;
+        mi_layout L;
+        mi_sv_build(l,m,L);
+        y+=3;
+        if (y+l.asc+l.desc>0 && y<H)
+          mi_draw(L,l.s.c_str(),l.indent+dx,Y0+y+l.asc,4,Y0,LCD_WIDTH_PX,LCD_HEIGHT_PX,false,-1);
+        y+=l.asc+l.desc+3;
+      }
+      if (b.box){ // the answer framed
+        int x1=b.w+4+dx;
+        if (x1>LCD_WIDTH_PX-1)
+          x1=LCD_WIDTH_PX-1;
+        const int ya=y0+MI_SV_TH+1,yb=y0+b.h-1;
+        if (ya>=0 && yb<H){
+          draw_line(10,Y0+ya,x1,Y0+ya,COLOR_BLACK);
+          draw_line(10,Y0+yb,x1,Y0+yb,COLOR_BLACK);
+          draw_line(10,Y0+ya,10,Y0+yb,COLOR_BLACK);
+          draw_line(x1,Y0+ya,x1,Y0+yb,COLOR_BLACK);
+        }
+      }
+    }
+    int key;
+    GetKey(&key);
+    if (key==KEY_CTRL_EXIT || key==KEY_CTRL_EXE || key==KEY_CTRL_OK || key==KEY_CTRL_AC)
+      break;
+    if (key==KEY_CTRL_RIGHT && over>0 && hs<over){
+      hs+=32;
+      continue;
+    }
+    if (key==KEY_CTRL_LEFT && hs>0){
+      hs-=32;
+      if (hs<0)
+        hs=0;
+      continue;
+    }
+    if (key==KEY_CTRL_DOWN && c.h+4>H && scroll<c.top+c.h+2-H){
+      scroll+=H/2;
+      continue;
+    }
+    if (key==KEY_CTRL_UP && c.h+4>H && scroll>c.top-2){
+      scroll-=H/2;
+      continue;
+    }
+    if ((key==KEY_CTRL_DOWN || key==KEY_CTRL_RIGHT) && cur<n+1){
+      ++cur;
+      hs=0;
+    }
+    if ((key==KEY_CTRL_UP || key==KEY_CTRL_LEFT) && cur>0){
+      --cur;
+      hs=0;
+    }
+  }
+  set_xcas_status(); // the console's status line back
+  return true;
+}
+#endif // WITH_STEPS

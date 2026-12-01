@@ -65,7 +65,9 @@
 #include "mathinput.h"
 
 // node pool, parser nesting, display ops budget, layout recursion, construct chain
-#if defined(TICE) || defined(NUMWORKS) || defined(GINT_MALLOC) // little RAM: TI, Numworks, Casio
+#if defined(TICE) && defined(WITH_STEPS) // (TI with the steps: the app's static RAM, data and bss, is at most 8 KB; 216 bytes less here)
+enum { MAXN = 184, MAXOPS = 400 };
+#elif defined(TICE) || defined(NUMWORKS) || defined(GINT_MALLOC) // little RAM: TI, Numworks, Casio
 enum { MAXN = 192, MAXOPS = 400 };
 #else // HP Prime, PC, wasm: a large expression edited in 2D (tabvar([cos(x),sin(3x)])'s table:
 enum { MAXN = 1024, MAXOPS = 2048 }; // about 450 nodes, 500 ops); 18 KB of nodes + 10 KB (mi_select)
@@ -82,7 +84,7 @@ enum { MAXNB = 4096, MAXOPSB = 8192 };
 
 // token types: TK_* or the punctuation char itself
 enum { TK_END, TK_NUM, TK_NAME, TK_STR, OP_DEF, OP_IMP, OP_ARR, OP_EQ, OP_NE, OP_LE, OP_GE,
-       OP_POW, OP_RAD, TK_OTHER = 31 }; // OP_RAD: a radical sign (giac's sqrt printed as √ on the HP)
+       OP_POW, OP_RAD, OP_PM, OP_TIMES, TK_OTHER = 31 }; // (WITH_STEPS: OP_PM ±, OP_TIMES × or ·) // OP_RAD: a radical sign (giac's sqrt printed as √ on the HP)
 
 // node kinds; leaves first
 enum { K_TEXT, K_OP, K_OPU, K_SEP, K_DOT, K_BLANK, K_FLAT, K_PI, K_INF, K_THETA,
@@ -170,8 +172,22 @@ static void lex(int i) {
       if (j < L && digit(ch(j))) i = digits(j);
     }
     tt = TK_NUM;
+#ifdef WITH_STEPS // (showsteps' lines: ±, × and · of the vectors, ... of a series written out)
+  } else if (c == 0xc2 && d == 0xb1) {
+    i += 2;
+    tt = OP_PM;
+  } else if ((c == 0xc3 && d == 0x97) || (c == 0xc2 && d == 0xb7)) {
+    i += 2;
+    tt = OP_TIMES;
+  } else if (c == '.' && d == '.' && i + 2 < L && ch(i + 2) == '.') {
+    i += 3;
+    tt = TK_NAME;
+  } else if (namec(c)) {
+    while (i < L && (namec(ch(i)) || digit(ch(i))) && !(i + 1 < L && ((ch(i) == 0xc2 && (ch(i + 1) == 0xb1 || ch(i + 1) == 0xb7)) || (ch(i) == 0xc3 && ch(i + 1) == 0x97)))) ++i;
+#else
   } else if (namec(c)) {
     while (i < L && (namec(ch(i)) || digit(ch(i)))) ++i;
+#endif
     // pi right before a letter (2pir typed with the pi key) is its own token, drawn as the pi
     // glyph, as the input pre-pass reads it (2*pi*r); not before ( : piecewise(...) is a name
     if (i - tc > 2 && S[tc] == 'p' && S[tc + 1] == 'i' && (S[tc + 2] | 32) >= 'a' &&
@@ -199,13 +215,23 @@ static int binlev(int t) { // binary operator precedence level, 0: none
   case ';': case ',': return 1;
   case OP_DEF: case OP_IMP: case OP_ARR: return 2;
   case '=': case OP_EQ: case OP_NE: case '<': case '>': case OP_LE: case OP_GE: return 3;
+#ifdef WITH_STEPS
+  case OP_PM:
+#endif
   case '+': case '-': return 4;
+#ifdef WITH_STEPS
+  case OP_TIMES:
+#endif
   case '*': case '/': return 5;
   }
   return 0;
 }
 static int prim(int t) { return t == TK_NUM || t == TK_NAME || t == TK_STR || t == '(' || t == '[' || t == '{' || t == OP_RAD; }
+#ifdef WITH_STEPS
+static int prefix(int t) { return t == '-' || t == '+' || t == '!' || t == '\'' || t == OP_PM; } // (± first: x = ±3i, showsteps)
+#else
 static int prefix(int t) { return t == '-' || t == '+' || t == '!' || t == '\''; }
+#endif
 static int powop(int t) { return t == '^' || t == OP_POW; }
 static int otype(int t) { return t == '(' ? 0 : t == '[' ? 1 : t == '{' ? 2 : -1; }
 static int ctype(int t) { return t == ')' ? 0 : t == ']' ? 1 : t == '}' ? 2 : -1; }

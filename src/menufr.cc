@@ -695,6 +695,9 @@ const catalogFunc completeCatfr[] = { // list of all functions (including some n
   {"seq(expr,var,a,b[,pas])", nullptr, "Liste de terme general donne.","j^2,j,1,10", "j^2,j,1,10,2", CAT_CATEGORY_LIST},
   //{"si (test Xcas)", "si  alors  sinon  fsi;", "Test.", "#f(x):=si x>0 alors x; sinon -x; fsi;// valeur absolue", 0, CAT_CATEGORY_PROG},
   {"series(f,x=a,n,[polynom])", nullptr, "Developpement de Taylor de l'expression f en x=a a l'ordre n, ajouter le parametre polynom pour enlever le terme de reste.","sin(x),x=0,5", "sin(x),x=0,5,polynom", CAT_CATEGORY_CALCULUS},
+#ifdef WITH_STEPS
+  {"showsteps(calcul)", nullptr, "Les etapes d'un calcul (derivee, primitive, limite, somme, equation, factorisation) sur un ecran a part (haut/bas : etape precedente/suivante), puis le resultat.", "diff(x^2*sin(x),x)", "integrate(x*exp(x),x)", CAT_CATEGORY_CALCULUS},
+#endif
   //{"sign(x)", 0, "Renvoie -1 si x est negatif, 0 si x est nul et 1 si x est positif.", 0, 0, CAT_CATEGORY_REAL},
   {"simplify(expr)", nullptr, "Renvoie en general expr sous forme simplifiee. Raccourci expr=>/", "sin(3x)/sin(x)", "ln(4)-ln(2)", CAT_CATEGORY_ALGEBRA},
   {"solve(equation,x)", nullptr, "Resolution exacte d'une equation en x. Cf. csolve pour les solutions complexes, linsolve pour un systeme lineaire.", "x^2-x-1=0,x", "[x^2-y^2=0,x^2-z^2=0],[x,y,z]", CAT_CATEGORY_SOLVE},
@@ -728,11 +731,19 @@ const catalogFunc completeCatfr[] = { // list of all functions (including some n
 
 #ifdef FRANCAIS
 const char aide_khicas_string[]="Aide Khicas";
-const char shortcuts_string[]="Pour mettre a l'heure l'horloge, tapez heure,minute puis touche STO puis , par exemple 13,10=>,\n\nRaccourcis clavier (shell et editeur)\n2nd quit: quitter\nmode: setup\nechanger: undo/redo\nF1-F4: menu selon legende\nF5: menu fichier\nshift-F1-F5 et alpha-F1-F5: selon legendes\nprgm: bascule entre editeur et shell\nmatrice, var, listes: menu rapide\nShell\n\n=>+: partfrac\n=>*: factor\n=>sin/cos/tan\n=>=>: solve\nannul: efface ligne ou historique\n\nEditeur\n\ntouche <>: indentation\n2nd enter:saut ligne\nenter: teste syntaxe";
+const char shortcuts_string[]="Pour mettre a l'heure l'horloge, tapez heure,minute puis touche STO puis , par exemple 13,10=>,\n\nRaccourcis clavier (shell et editeur)\n2nd quit: quitter\nmode: setup\nechanger: undo/redo\nF1-F4: menu selon legende\nF5: menu fichier\nshift-F1-F5 et alpha-F1-F5: selon legendes\nprgm: bascule entre editeur et shell\nmatrice, var, listes: menu rapide\nShell\n\n=>+: partfrac\n=>*: factor\n=>sin/cos/tan\n=>=>: solve\nannul: efface ligne ou historique\n"
+#ifdef ASSISTANT
+"bas (ligne vide) ou math 1: assistant\n"
+#endif
+"\nEditeur\n\ntouche <>: indentation\n2nd enter:saut ligne\nenter: teste syntaxe";
 const char apropos_string[]="Khicas 1.x, (c) 2026 B. Parisse et al. xcas.univ-grenoble-alpes.fr/.\nLicense GPL version 2.\nInterface adaptee d'Eigenmath pour Casio, G. Maia (http://gbl08ma.com), Mike Smith, Nemhardy, LePhenixNoir. Merci a Adrien Bertrand, Xavier Andreani et a toute la communaute de developpement ti83/84 pour l'aide apportee, en particulier Jacob Young, commandblockguy and Matt Waltz";
 #else
 constexpr const char aide_khicas_string[]="Khicas help";
-const char shortcuts_string[]="Clock setup: type hour,minute then sto key then , for example 13,10=>,\n\nKeyboard shortcuts\n2nd quit: quit\nmode: setup\nlink: undo/redo\nF1-F4: menu corresponding to legende\nF5: file menu\nshift-F1-F5 and alpha-F1-F5: cf. legendes\nprgm: switch between shell and editor\nmatrix, var, lists: fast menu\n\nShell\n\n=>+: partfrac\n=>*: factor\n=>sin/cos/tan\n=>=>: solve\ncancel: erase line or history\n\nEditor\n\n<> key: indentation\n2nd enter: newline\nenter: test syntax";
+const char shortcuts_string[]="Clock setup: type hour,minute then sto key then , for example 13,10=>,\n\nKeyboard shortcuts\n2nd quit: quit\nmode: setup\nlink: undo/redo\nF1-F4: menu corresponding to legende\nF5: file menu\nshift-F1-F5 and alpha-F1-F5: cf. legendes\nprgm: switch between shell and editor\nmatrix, var, lists: fast menu\n\nShell\n\n=>+: partfrac\n=>*: factor\n=>sin/cos/tan\n=>=>: solve\ncancel: erase line or history\n"
+#ifdef ASSISTANT
+"down (empty line) or math 1: assistant\n"
+#endif
+"\nEditor\n\n<> key: indentation\n2nd enter: newline\nenter: test syntax";
 const char apropos_string[]="Khicas 1.x, (c) 2026 B. Parisse et al. xcas.univ-grenoble-alpes.fr/.\nLicense GPL version 2.\nInterface adapted from Eigenmath for Casio Prizm, G. Maia (http://gbl08ma.com), Mike Smith, Nemhardy, LePhenixNoir. Thanks to Adrien Bertrand, Xavier Andreani and all the ti83/84 development community, especially Jacob Young, commandblockguy and Matt Waltz contributions";
 #endif
 
@@ -974,6 +985,9 @@ const catalogFunc completeCaten[] = { // list of all functions (including some n
   //{"rsolve(equation,u(n),[init])", 0, "Solve a recurrence relation.","u(n+1)=2*u(n)+3,u(n),u(0)=1", "([u(n+1)=3*v(n)+u(n),v(n+1)=v(n)+u(n)],[u(n),v(n)],[u(0)=1,v(0)=2]", CAT_CATEGORY_SOLVE},
   {"seq(expr,var,a,b)", nullptr, "Generates a list from an expression.","j^2,j,1,10", nullptr, CAT_CATEGORY_PROGCMD},
   //{"si", "si  alors  sinon  fsi;", "Test.", "#f(x):=si x>0 alors x; sinon -x; fsi;// valeur absolue", 0, CAT_CATEGORY_PROG},
+#ifdef WITH_STEPS
+  {"showsteps(calculation)", nullptr, "The steps of a calculation (derivative, antiderivative, limit, sum, equation, factorization) on a screen of their own (up/down: step before/after), then the result.", "diff(x^2*sin(x),x)", "integrate(x*exp(x),x)", CAT_CATEGORY_CALCULUS},
+#endif
   {"sign(x)", nullptr, "Returns -1 if x is negative, 0 if x is zero and 1 if x is positive.", nullptr, nullptr, CAT_CATEGORY_REAL},
   {"simplify(expr)", nullptr, "Returns x in a simpler form. Shortcut expr=>/", "sin(3x)/sin(x)", nullptr, CAT_CATEGORY_ALGEBRA},
   {"solve(equation,x)", nullptr, "Exact solving of equation w.r.t. x (or of a polynomial system). Run csolve for complex solutions, linsolve for a linear system. Shortcut SHIFT XthetaT", "x^2-x-1=0,x", "[x^2-y^2=0,x^2-z^2=0],[x,y,z]", CAT_CATEGORY_SOLVE},
@@ -1024,19 +1038,41 @@ std::string insert_string(int index){
   return s;//s+' ';
 }
 
+// the example of catalog entry index (second: its 2nd one), a command
+static std::string cat_example(int index,bool second){
+  const catalogFunc * completeCat=(lang==1)?completeCatfr:completeCaten;
+  const char * example=second?completeCat[index].example2:completeCat[index].example;
+  if (!example)
+    return insert_string(index);
+  if (example[0]=='#')
+    return example+1;
+  return insert_string(index)+example+")";
+}
+
+#ifdef ASSISTANT
+// the math menu of the console: the assistant as its first item (before All)
+bool catalog_wizard=false;
+int wizard_command(char * buf,int cap,const char * prefill=0); // assistant.cc
+#define CAT_AOFF 1
+#else
+#define CAT_AOFF 0
+#endif
 int showCatalog(char* insertText,int preselect,int menupos) {
   // returns 0 on failure (user exit) and 1 on success (user chose a option)
 #ifdef WITH_UNITS
 #ifdef WITH_PLOT
-  MenuItem menuitems[CAT_CATEGORY_PLOT+1];
+  MenuItem menuitems_[CAT_CATEGORY_PLOT+1+CAT_AOFF];
+  MenuItem * menuitems=menuitems_+CAT_AOFF; // (a category's item: at its index)
   menuitems[CAT_CATEGORY_PLOT].text = (char*)((lang==1)?"Courbes, points":"Curves, points");
 #else
-  MenuItem menuitems[CAT_CATEGORY_UNIT+1];
+  MenuItem menuitems_[CAT_CATEGORY_UNIT+1+CAT_AOFF];
+  MenuItem * menuitems=menuitems_+CAT_AOFF;
 #endif
   menuitems[CAT_CATEGORY_PHYS].text = (char*)((lang==1)?"Constantes physique (frac)":"Physics constants");
   menuitems[CAT_CATEGORY_UNIT].text = (char*)((lang==1)?"Unites physiques (^)":"Units (^)");
 #else
-  MenuItem menuitems[CAT_CATEGORY_SOLVE+1];
+  MenuItem menuitems_[CAT_CATEGORY_SOLVE+1+CAT_AOFF];
+  MenuItem * menuitems=menuitems_+CAT_AOFF;
 #endif
   menuitems[CAT_CATEGORY_ALL].text = (char*)(lang?"Tout":"All");
   menuitems[CAT_CATEGORY_ALGEBRA].text = (char*)(lang?"Algebre":"Algebra");
@@ -1056,7 +1092,18 @@ int showCatalog(char* insertText,int preselect,int menupos) {
 
   Menu menu;
   menu.items=menuitems;
-  menu.numitems=sizeof(menuitems)/sizeof(MenuItem);
+  menu.numitems=sizeof(menuitems_)/sizeof(MenuItem)-CAT_AOFF;
+#ifdef ASSISTANT
+  const int aoff=catalog_wizard && !preselect?1:0; // (the assistant shown: item 1)
+  if (aoff){
+    menuitems_[0].text=(char *)"Assistant";
+    menu.items=menuitems_;
+    ++menu.numitems;
+    if (menupos>0) ++menupos;
+  }
+#else
+  const int aoff=0;
+#endif
   menu.scrollout=1;
   menu.title = (char*)(lang?"Liste de commandes":"List of commands");
   menu.height=12;
@@ -1073,7 +1120,14 @@ int showCatalog(char* insertText,int preselect,int menupos) {
 	return 0;
     }
     // puts("catalog 3");
-    if(doCatalogMenu(insertText, menuitems[menu.selection-1].text, menu.selection-1)) {
+#ifdef ASSISTANT
+    if (aoff && menu.selection==1){
+      if (wizard_command(insertText,512)) // (the console's buffer: 512 chars)
+        return 1;
+      continue;
+    }
+#endif
+    if(doCatalogMenu(insertText, menuitems[menu.selection-1-aoff].text, menu.selection-1-aoff)) {
       const char * ptr=nullptr;
       if (strcmp("matrix ",insertText)==0 && (ptr=input_matrix(false)) )
 	return 0;
@@ -1087,6 +1141,78 @@ int showCatalog(char* insertText,int preselect,int menupos) {
   return 0;
 }
 
+
+// the help of catalog entry index (<0: none, name: its name), in a text area; the key that left it
+// (F2, F3: an example)
+static int cat_help(int index,const char * name){
+  const catalogFunc * completeCat=(lang==1)?completeCatfr:completeCaten;
+  const char * example=index>=0?completeCat[index].example:nullptr;
+  const char * example2=index>=0?completeCat[index].example2:nullptr;
+  textArea text;
+  text.editable=false;
+  text.clipline=-1;
+  text.title = (char*)(lang?"Aide sur la commande":"Help on command");
+  text.allowF1=true;
+  text.python=true;
+  std::vector<textElement> & elem=text.elements;
+  elem = std::vector<textElement> (example?(example2?4:3):2);
+  elem[0].s = index>=0?completeCat[index].name:name;
+  elem[0].newLine = 0;
+  elem[1].newLine = 1;
+  elem[1].lineSpacing = 1;
+  elem[1].s = index>=0?completeCat[index].desc:(lang?"Desole, pas d'aide disponible...":"Sorry, no help available");
+  if (example){
+    elem[2].newLine = 1;
+    elem[2].lineSpacing = 0;
+    elem[2].s = "F2: "+cat_example(index,false);
+    if (example2){
+      elem[3].newLine = 1;
+      elem[3].s="F3: "+cat_example(index,true);
+    }
+  }
+  return doTextArea(&text);
+}
+
+#ifdef ASSISTANT // (the console: DOWN after a call, a name)
+// the help of command name (its catalog entry: name, then not a letter); 1: its example (F2, F3) in
+// out, 0: shown, 2: a command chosen in the list of all commands (no help for name), -1: not a command
+int catalog_help(const char * name,char * out){
+  const catalogFunc * completeCat=(lang==1)?completeCatfr:completeCaten;
+  const int N=(lang==1)?CAT_COMPLETE_COUNT_FR:CAT_COMPLETE_COUNT_EN;
+  const int l=strlen(name);
+  for (int i=0;i<N;++i){
+    const char * c=completeCat[i].name;
+    if (strncmp(c,name,l) || isalphanum(c[l]) || c[l]=='_')
+      continue;
+    const int sres=cat_help(i,name);
+    if ((sres==KEY_CTRL_F2 && completeCat[i].example) ||
+        (sres==KEY_CTRL_F3 && completeCat[i].example2)){
+      strcpy(out,cat_example(i,sres==KEY_CTRL_F3).c_str());
+      return 1;
+    }
+    return 0;
+  }
+#ifndef FAKE_GIAC
+  // a command without help (sin): the list of all commands at it; 2: the one chosen in out
+  for (auto it=giac::builtin_lexer_functions_begin();it!=giac::builtin_lexer_functions_end();++it){
+    if (strcmp(it->first,name))
+      continue;
+    return doCatalogMenu(out,(char *)"Index",0,name)?2:0;
+  }
+#endif
+  return -1;
+}
+
+// a name before the cursor: a command of the catalog starts with it
+bool catalog_has_prefix(const char * name,int l){
+  const catalogFunc * completeCat=(lang==1)?completeCatfr:completeCaten;
+  const int N=(lang==1)?CAT_COMPLETE_COUNT_FR:CAT_COMPLETE_COUNT_EN;
+  for (int i=0;i<N;++i)
+    if (!strncmp(completeCat[i].name,name,l))
+      return true;
+  return false;
+}
+#endif
 
 // 0 on exit, 1 on success
 int doCatalogMenu(char* insertText, const char* title, int category,const char * cmdname) {
@@ -1172,92 +1298,15 @@ int doCatalogMenu(char* insertText, const char* title, int category,const char *
         return sres;
       }
       int index=menuitems[menu.selection-1].isfolder;
-      if(sres == KEY_CTRL_F5 || sres==KEY_CTRL_F10 || sres==KEY_CTRL_F15) {
-	const char * example=index<allcmds?completeCat[index].example:nullptr;
-	const char * example2=index<allcmds?completeCat[index].example2:nullptr;
-	textArea text;
-	text.editable=false;
-	text.clipline=-1;
-	text.title = (char*)(lang?"Aide sur la commande":"Help on command");
-	text.allowF1=true;
-	text.python=true;
-	std::vector<textElement> & elem=text.elements;
-	elem = std::vector<textElement> (example2?4:3);
-	elem[0].s = index<allcmds?completeCat[index].name:menuitems[menu.selection-1].text;
-	elem[0].newLine = 0;
-	//elem[0].color = COLOR_BLUE;
-	elem[1].newLine = 1;
-	elem[1].lineSpacing = 1;
-	//elem[1].minimini=1;
-	std::string autoexample;
-	if (index<allcmds)
-	  elem[1].s = completeCat[index].desc;
-	else {
-	  int token=menuitems[menu.selection-1].token;
-	  elem[1].s=lang?"Desole, pas d'aide disponible...":"Sorry, no help available";
-	  // *logptr(contextptr) << token << endl;
-	  if (isopt){
-	  }
-	  if (isall){
-	  }
-	}
-	std::string ex("F2: ");
-	elem[2].newLine = 1;
-	elem[2].lineSpacing = 0;
-	//elem[2].minimini=1;
-	if (example){
-	  if (example[0]=='#')
-	    ex += example+1;
-	  else {
-	    ex += insert_string(index);
-	    ex += example;
-	    ex += ")";
-	  }
-	  elem[2].s = ex;
-	  if (example2){
-	    string ex2="F3: ";
-	    if (example2[0]=='#')
-	      ex2 += example2+1;
-	    else {
-	      ex2 += insert_string(index);
-	      ex2 += example2;
-	      ex2 += ")";
-	    }
-	    elem[3].newLine = 1;
-	    // elem[3].lineSpacing = 0;
-	    //elem[3].minimini=1;
-	    elem[3].s=ex2;
-	  }
-	}
-	else {
-	  if (autoexample.size())
-	    elem[2].s=ex+autoexample;
-	  else
-	    elem.pop_back();
-	}
-	sres=doTextArea(&text);
-      }
+      if(sres == KEY_CTRL_F5 || sres==KEY_CTRL_F10 || sres==KEY_CTRL_F15)
+        sres=cat_help(index<allcmds?index:-1,menuitems[menu.selection-1].text);
       if (sres == KEY_CTRL_F2 || sres==KEY_CTRL_F3 ||
 	  sres == KEY_CTRL_F7 || sres==KEY_CTRL_F8 ||
 	  sres == KEY_CTRL_F12 || sres==KEY_CTRL_F13
 	  ) {
 	reset_alpha();
 	if (index<allcmds && completeCat[index].example){
-	  std::string s(insert_string(index));
-	  const char * example=nullptr;
-	  if (sres==KEY_CTRL_F2 || sres == KEY_CTRL_F7 || sres == KEY_CTRL_F12)
-	    example=completeCat[index].example;
-	  else
-	    example=completeCat[index].example2;
-	  if (example){
-	    if (example[0]=='#')
-	      s=example+1;
-	    else {
-	      s += example;
-	      s += ")";
-	    }
-	  }
-	  strcpy(insertText, s.c_str());
+	  strcpy(insertText,cat_example(index,!(sres==KEY_CTRL_F2 || sres == KEY_CTRL_F7 || sres == KEY_CTRL_F12)).c_str());
 	  return 1;
 	}
 	if (isopt){

@@ -2138,11 +2138,27 @@ string run_periodic_table(){
 }
 #endif
 
+#ifdef ASSISTANT
+int console_wizard(const char * prefill=0); // assistant.cc
+extern bool catalog_wizard; // menufr.cc
+int catalog_help(const char * name,char * out);
+bool catalog_has_prefix(const char * name,int l);
+#endif
 bool mi_edit(char * s,int cap,bool sel=false); // mathinput_edit.cc
 bool mi_edit_key(char * s,int cap,int key);
 bool mi_edit_text(char * s,int cap,const char * text);
 bool mi_python_mode(); // mathinput_eval.cc
 bool mi_eqws(char * s,bool eval); // mathinput_eval.cc: the 2D editor in place of xcas::eqws
+
+// the expression of the 2D editor on the edit line; ending with () (a function, no argument
+// yet): the cursor between the parentheses
+static int console_input_2d(const char * buf){
+  const int r=Console_Input((const Char *)buf);
+  const int l=strlen(buf);
+  if (r==CONSOLE_SUCCEEDED && l>=2 && buf[l-2]=='(' && buf[l-1]==')')
+    Console_MoveCursor(CURSOR_LEFT);
+  return r;
+}
 
 int Console_GetKey(){
   unsigned int key, move_line, move_col;
@@ -2172,7 +2188,7 @@ int Console_GetKey(){
       char buf[GEN_PRINT_BUFSIZE];
       buf[0]=0;
       if (mi_edit_key(buf,sizeof(buf),key) && buf[0])
-        return Console_Input((const Char *)buf); // on the edit line: EXE there evaluates
+        return console_input_2d(buf); // on the edit line: EXE there evaluates
       Console_Disp(1);
       oldkeyflag=-1;
       continue;
@@ -2244,7 +2260,7 @@ int Console_GetKey(){
       strcpy(buf,(const char *)Edit_Line);
       if (mi_eqws(buf,false /* eval */)){ // the 2D editor (an empty line: an empty expression)
         Console_Clear_EditLine();
-        return Console_Input((const Char *)buf);
+        return console_input_2d(buf);
       }
       Console_Disp(1);
       continue;
@@ -2311,8 +2327,14 @@ int Console_GetKey(){
     }
     if (key==KEY_CTRL_SYMB){
       char buf[512];
+#ifdef ASSISTANT
+      catalog_wizard=true; // (the math menu of the console: the assistant first)
+#endif
       if (!showCatalog(buf,0,0))
 	buf[0]=0;
+#ifdef ASSISTANT
+      catalog_wizard=false;
+#endif
       return Console_Input((const Char*)buf);
     }
     if (key==KEY_CTRL_F5){
@@ -2479,7 +2501,7 @@ int Console_GetKey(){
             char buf[GEN_PRINT_BUFSIZE+2];
             buf[0]=0;
             if (mi_eqws(buf,false/* eval */))
-              return Console_Input(buf);
+              return console_input_2d(buf);
             else
               break;
 #else
@@ -2592,6 +2614,77 @@ int Console_GetKey(){
         console_reselect(prevstart+prevcursor,prevcursor);
       continue;
     }
+#ifdef ASSISTANT
+    if (key==KEY_CTRL_DOWN && Current_Line==Last_Line && !Line[Current_Line].readonly && !Edit_Line[0]){ // the empty edit line: the assistant
+      console_wizard();
+      oldkeyflag=-1;
+      continue;
+    }
+    if (key==KEY_CTRL_DOWN && Current_Line==Last_Line && !Line[Current_Line].readonly && Current_Col>0){
+      // after a call f(...): the help of f; after a number, a variable (a name of 1 char or
+      // no command starting with it), a list: the assistant, the edit line in its fields
+      const char * e=(const char *)Edit_Line;
+      const int col=Current_Col;
+      int n=col;
+      while (n>0 && e[n-1]==' ') --n;
+      bool wiz=false;
+      const bool call=n>0 && e[n-1]==')'; // (e: changed below, an example in place of the call)
+      if (call){
+        int j=n-1,d=0; // its (
+        for (;j>=0;--j){
+          if (e[j]==')') ++d;
+          if (e[j]=='(' && --d==0) break;
+        }
+        int k=j;
+        while (k>0 && (isalphanum(e[k-1]) || e[k-1]=='_')) --k;
+        int h=-1;
+        if (j>0 && k<j){
+          char name[32],out[512];
+          if (j-k<int(sizeof(name))){
+            strncpy(name,e+k,j-k);
+            name[j-k]=0;
+            h=catalog_help(name,out);
+          }
+          if (h==2 && out[0]){ // another command chosen: with the arguments
+            int l=strlen(out);
+            if (out[l-1]!='(' && l+1<int(sizeof(out))){ // (the list of all commands: its name)
+              out[l]='(';
+              out[++l]=0;
+            }
+            if (l+n-j<int(sizeof(out))){
+              strncpy(out+l,e+j+1,n-j-1);
+              out[l+n-j-1]=0;
+            }
+          }
+          if (h>=1 && out[0]){ // an example, a command chosen: in place of the call
+            for (int i=k;i<col;++i)
+              Console_Backspace();
+            Console_Input((const Char *)out);
+          }
+        }
+        wiz=h<0;
+      }
+      else {
+        int m=n;
+        if (m>0 && e[m-1]=='(') --m;
+        int k=m;
+        while (k>0 && (isalphanum(e[k-1]) || e[k-1]=='_' || e[k-1]=='.')) --k;
+        wiz=(n>0 && e[n-1]==']') || (m-k>=1 && (m-k==1 || !catalog_has_prefix(e+k,m-k)));
+      }
+      if (wiz){
+        char * line=strdup(e);
+        if (line){
+          console_wizard(line);
+          free(line);
+        }
+      }
+      if (wiz || call){
+        Console_Disp(1);
+        oldkeyflag=-1;
+        continue;
+      }
+    }
+#endif
     if ( (key == KEY_CTRL_DOWN || key=='\t' || key==KEY_CTRL_F10
 	  || key==KEY_CHAR_FRAC || key==KEY_CTRL_MIXEDFRAC
 	  ) && Current_Line==Last_Line && !Line[Current_Line].readonly && Current_Col>0){
@@ -2736,7 +2829,7 @@ int Console_FMenu(int key){
     char buf[GEN_PRINT_BUFSIZE];
     buf[0]=0;
     if (mi_edit_text(buf,sizeof(buf),s) && buf[0])
-      return Console_Input((const Char *)buf);
+      return console_input_2d(buf);
     return CONSOLE_SUCCEEDED;
   }
   return Console_Input((const Char *)s);
@@ -2969,20 +3062,25 @@ int Console_Init()
   return CONSOLE_SUCCEEDED;
 }
 
+#ifdef WITH_STEPS
+#define CONF_SHOWSTEPS "\nshowsteps("
+#else
+#define CONF_SHOWSTEPS ""
+#endif
 #ifdef WITH_PLOT
 
 #ifdef FRANCAIS
-  constexpr const char conf_standard[] = "F1 algebre\nsimplify(\nfactor(\npartfrac(\ntcollect(\ntexpand(\nsum(\noo\nproduct(\nF2  calcul\n'\ndiff(\nintegrate(\nlimit(\ntabvar(\nseries(\nsolve(\ndesolve(\n=\nF3   graphes  \nplot(\nplotseq(\nplotlist(\nplotparam(\nplotpolar(\nplotfield(\nhistogram(\nbarplot(\nF5 menu\nreserved\nF6  arithm. \nirem(\n mod \nifactor(\ngcd(\nisprime(\nnextprime(\npowmod(\niegcd(\nF7   reels\nexact(\napprox(\nfloor(\nceil(\nround(\nsign(\nmax(\nmin(\nF8 complexes\nabs(\narg(\nre(\nim(\nconj(\ncsolve(\ncfactor(\ncpartfrac(\nF9   polynomes\nproot(\npcoeff(\nquo(\nrem(\ngcd(\negcd(\nresultant(\nF:   alg. lin.\nmatrix(\ndet(\nmatpow(\nranm(\nrref(\ntran(\negvl(\negv(\nF;  misc\n_\nperiodic_table\n!\nrand()\nrandint(\nbinomial(\n and \n or \nF>   draw\ndraw_pixel(\ndraw_line(\ndraw_rectangle(\ndraw_polygon(\ndraw_circle(\ndraw_string(\nget_pixel(\nclearscreen();\nF?   colors\nred\ngreen\nblue\nmagenta\ncyan\nyellow\nwhite\nfilled\nF<   lists\nmakelist(\nrange(\nseq(\nlen(\nappend(\nranv(\nsort(\napply(\n\nF=   program\n:\n&\n#\nhex(\nbin(\nf(x):=\ndebug(\npython(\nF@ mat\n[A]\n[B]\n[C]\n[D]\n[E]\n[F]\n[G]\n[H]";
+  constexpr const char conf_standard[] = "F1 algebre\nsimplify(\nfactor(\npartfrac(\ntcollect(\ntexpand(\nsum(\noo\nproduct(" CONF_SHOWSTEPS "\nF2  calcul\n'\ndiff(\nintegrate(\nlimit(\ntabvar(\nseries(\nsolve(\ndesolve(\n=\nF3   graphes  \nplot(\nplotseq(\nplotlist(\nplotparam(\nplotpolar(\nplotfield(\nhistogram(\nbarplot(\nF5 menu\nreserved\nF6  arithm. \nirem(\n mod \nifactor(\ngcd(\nisprime(\nnextprime(\npowmod(\niegcd(\nF7   reels\nexact(\napprox(\nfloor(\nceil(\nround(\nsign(\nmax(\nmin(\nF8 complexes\nabs(\narg(\nre(\nim(\nconj(\ncsolve(\ncfactor(\ncpartfrac(\nF9   polynomes\nproot(\npcoeff(\nquo(\nrem(\ngcd(\negcd(\nresultant(\nF:   alg. lin.\nmatrix(\ndet(\nmatpow(\nranm(\nrref(\ntran(\negvl(\negv(\nF;  misc\n_\nperiodic_table\n!\nrand()\nrandint(\nbinomial(\n and \n or \nF>   draw\ndraw_pixel(\ndraw_line(\ndraw_rectangle(\ndraw_polygon(\ndraw_circle(\ndraw_string(\nget_pixel(\nclearscreen();\nF?   colors\nred\ngreen\nblue\nmagenta\ncyan\nyellow\nwhite\nfilled\nF<   lists\nmakelist(\nrange(\nseq(\nlen(\nappend(\nranv(\nsort(\napply(\n\nF=   program\n:\n&\n#\nhex(\nbin(\nf(x):=\ndebug(\npython(\nF@ mat\n[A]\n[B]\n[C]\n[D]\n[E]\n[F]\n[G]\n[H]";
 #else
-  constexpr const char conf_standard[] = "F1 algebra\nsimplify(\nfactor(\npartfrac(\ntcollect(\ntexpand(\nsum(\noo\nproduct(\nF2 calculus\n'\ndiff(\nintegrate(\nlimit(\nseries(\nsolve(\ndesolve(\n=\nF3  plot  \nplot(\nplotseq(\nplotlist(\nplotparam(\nplotpolar(\nplotfield(\nhistogram(\nbarplot(\nF5 menu\nreserved\nF6  arithm. \n mod \nirem(\nifactor(\ngcd(\nisprime(\nnextprime(\npowmod(\niegcd(\nF7   reals\nexact(\napprox(\nfloor(\nceil(\nround(\nsign(\nmax(\nmin(\nF8 complexes\nabs(\narg(\nre(\nim(\nconj(\ncsolve(\ncfactor(\ncpartfrac(\nF9   polynomials\nproot(\npcoeff(\nquo(\nrem(\ngcd(\negcd(\nresultant(\nF:   lin. alg.\nmatrix(\ndet(\nmatpow(\nranm(\nrref(\ntran(\negvl(\negv(\nF;  misc\n_\nperiodic_table\n!\nrand()\nrandint(\nbinomial(\n and \n or \nF>   draw\ndraw_pixel(\ndraw_line(\ndraw_rectangle(\ndraw_polygon(\ndraw_circle(\ndraw_string(\nget_pixel(\nclearscreen();\nF?   colors\nred\ngreen\nblue\nmagenta\ncyan\nyellow\nwhite\nfilled\nF<   lists\nmakelist(\nrange(\nseq(\nlen(\nappend(\nranv(\nsort(\napply(\n\nF=   program\n:\n&\n#\nhex(\nbin(\nf(x):=\ndebug(\npython(\nF@ mat\n[A]\n[B]\n[C]\n[D]\n[E]\n[F]\n[G]\n[H]";
+  constexpr const char conf_standard[] = "F1 algebra\nsimplify(\nfactor(\npartfrac(\ntcollect(\ntexpand(\nsum(\noo\nproduct(" CONF_SHOWSTEPS "\nF2 calculus\n'\ndiff(\nintegrate(\nlimit(\nseries(\nsolve(\ndesolve(\n=\nF3  plot  \nplot(\nplotseq(\nplotlist(\nplotparam(\nplotpolar(\nplotfield(\nhistogram(\nbarplot(\nF5 menu\nreserved\nF6  arithm. \n mod \nirem(\nifactor(\ngcd(\nisprime(\nnextprime(\npowmod(\niegcd(\nF7   reals\nexact(\napprox(\nfloor(\nceil(\nround(\nsign(\nmax(\nmin(\nF8 complexes\nabs(\narg(\nre(\nim(\nconj(\ncsolve(\ncfactor(\ncpartfrac(\nF9   polynomials\nproot(\npcoeff(\nquo(\nrem(\ngcd(\negcd(\nresultant(\nF:   lin. alg.\nmatrix(\ndet(\nmatpow(\nranm(\nrref(\ntran(\negvl(\negv(\nF;  misc\n_\nperiodic_table\n!\nrand()\nrandint(\nbinomial(\n and \n or \nF>   draw\ndraw_pixel(\ndraw_line(\ndraw_rectangle(\ndraw_polygon(\ndraw_circle(\ndraw_string(\nget_pixel(\nclearscreen();\nF?   colors\nred\ngreen\nblue\nmagenta\ncyan\nyellow\nwhite\nfilled\nF<   lists\nmakelist(\nrange(\nseq(\nlen(\nappend(\nranv(\nsort(\napply(\n\nF=   program\n:\n&\n#\nhex(\nbin(\nf(x):=\ndebug(\npython(\nF@ mat\n[A]\n[B]\n[C]\n[D]\n[E]\n[F]\n[G]\n[H]";
 #endif
 
 #else // WITH_PLOT
 
 #ifdef FRANCAIS
-  constexpr const char conf_standard[] = "F1 save,quit\nreserved\nF2 algebre\nsimplify(\nfactor(\npartfrac(\ntcollect(\ntexpand(\nsum(\noo\nproduct(\nF4 calcul\n'\ndiff(\nintegrate(\nlimit(\nseries(\nsolve(\ndesolve(\n=\nF5 menu\nreserved\nF6  arithm. \nirem(\n mod \nifactor(\ngcd(\nisprime(\nnextprime(\npowmod(\niegcd(\nF7   reels\nexact(\napprox(\nfloor(\nceil(\nround(\nsign(\nmax(\nmin(\nF8 complexes\nabs(\narg(\nre(\nim(\nconj(\ncsolve(\ncfactor(\ncpartfrac(\nF9   polynomes\nproot(\npcoeff(\nquo(\nrem(\ngcd(\negcd(\nresultant(\nF:   alg. lin.\nmatrix(\ndet(\nmatpow(\nranm(\nrref(\ntran(\negvl(\negv(\nF;  misc\n_\nperiodic_table\n!\nrand()\nrandint(\nbinomial(\n and \n or \nF>   draw\ndraw_pixel(\ndraw_line(\ndraw_rectangle(\ndraw_polygon(\ndraw_circle(\ndraw_string(\nget_pixel(\nclearscreen();\nF?   colors\nred\ngreen\nblue\nmagenta\ncyan\nyellow\nwhite\nfilled\nF<   lists\nmakelist(\nrange(\nseq(\nlen(\nappend(\nranv(\nsort(\napply(\n\nF=   program\n:\n&\n#\nhex(\nbin(\nf(x):=\ndebug(\npython(\nF@ mat\n[A]\n[B]\n[C]\n[D]\n[E]\n[F]\n[G]\n[H]";
+  constexpr const char conf_standard[] = "F1 save,quit\nreserved\nF2 algebre\nsimplify(\nfactor(\npartfrac(\ntcollect(\ntexpand(\nsum(\noo\nproduct(" CONF_SHOWSTEPS "\nF4 calcul\n'\ndiff(\nintegrate(\nlimit(\nseries(\nsolve(\ndesolve(\n=\nF5 menu\nreserved\nF6  arithm. \nirem(\n mod \nifactor(\ngcd(\nisprime(\nnextprime(\npowmod(\niegcd(\nF7   reels\nexact(\napprox(\nfloor(\nceil(\nround(\nsign(\nmax(\nmin(\nF8 complexes\nabs(\narg(\nre(\nim(\nconj(\ncsolve(\ncfactor(\ncpartfrac(\nF9   polynomes\nproot(\npcoeff(\nquo(\nrem(\ngcd(\negcd(\nresultant(\nF:   alg. lin.\nmatrix(\ndet(\nmatpow(\nranm(\nrref(\ntran(\negvl(\negv(\nF;  misc\n_\nperiodic_table\n!\nrand()\nrandint(\nbinomial(\n and \n or \nF>   draw\ndraw_pixel(\ndraw_line(\ndraw_rectangle(\ndraw_polygon(\ndraw_circle(\ndraw_string(\nget_pixel(\nclearscreen();\nF?   colors\nred\ngreen\nblue\nmagenta\ncyan\nyellow\nwhite\nfilled\nF<   lists\nmakelist(\nrange(\nseq(\nlen(\nappend(\nranv(\nsort(\napply(\n\nF=   program\n:\n&\n#\nhex(\nbin(\nf(x):=\ndebug(\npython(\nF@ mat\n[A]\n[B]\n[C]\n[D]\n[E]\n[F]\n[G]\n[H]";
 #else
-  constexpr const char conf_standard[] = "F1 save,quit\nreserved\nF2 algebra\nsimplify(\nfactor(\npartfrac(\ntcollect(\ntexpand(\nsum(\noo\nproduct(\nF4 calculus\n'\ndiff(\nintegrate(\nlimit(\nseries(\nsolve(\ndesolve(\n=\nF5 menu\nreserved\nF6  arithm. \n mod \nirem(\nifactor(\ngcd(\nisprime(\nnextprime(\npowmod(\niegcd(\nF7   reals\nexact(\napprox(\nfloor(\nceil(\nround(\nsign(\nmax(\nmin(\nF8 complexes\nabs(\narg(\nre(\nim(\nconj(\ncsolve(\ncfactor(\ncpartfrac(\nF9   polynomials\nproot(\npcoeff(\nquo(\nrem(\ngcd(\negcd(\nresultant(\nF:   lin. alg.\nmatrix(\ndet(\nmatpow(\nranm(\nrref(\ntran(\negvl(\negv(\nF;  misc\n_\nperiodic_table\n!\nrand()\nrandint(\nbinomial(\n and \n or \nF>   draw\ndraw_pixel(\ndraw_line(\ndraw_rectangle(\ndraw_polygon(\ndraw_circle(\ndraw_string(\nget_pixel(\nclearscreen();\nF?   colors\nred\ngreen\nblue\nmagenta\ncyan\nyellow\nwhite\nfilled\nF<   lists\nmakelist(\nrange(\nseq(\nlen(\nappend(\nranv(\nsort(\napply(\n\nF=   program\n:\n&\n#\nhex(\nbin(\nf(x):=\ndebug(\npython(\nF@ mat\n[A]\n[B]\n[C]\n[D]\n[E]\n[F]\n[G]\n[H]";
+  constexpr const char conf_standard[] = "F1 save,quit\nreserved\nF2 algebra\nsimplify(\nfactor(\npartfrac(\ntcollect(\ntexpand(\nsum(\noo\nproduct(" CONF_SHOWSTEPS "\nF4 calculus\n'\ndiff(\nintegrate(\nlimit(\nseries(\nsolve(\ndesolve(\n=\nF5 menu\nreserved\nF6  arithm. \n mod \nirem(\nifactor(\ngcd(\nisprime(\nnextprime(\npowmod(\niegcd(\nF7   reals\nexact(\napprox(\nfloor(\nceil(\nround(\nsign(\nmax(\nmin(\nF8 complexes\nabs(\narg(\nre(\nim(\nconj(\ncsolve(\ncfactor(\ncpartfrac(\nF9   polynomials\nproot(\npcoeff(\nquo(\nrem(\ngcd(\negcd(\nresultant(\nF:   lin. alg.\nmatrix(\ndet(\nmatpow(\nranm(\nrref(\ntran(\negvl(\negv(\nF;  misc\n_\nperiodic_table\n!\nrand()\nrandint(\nbinomial(\n and \n or \nF>   draw\ndraw_pixel(\ndraw_line(\ndraw_rectangle(\ndraw_polygon(\ndraw_circle(\ndraw_string(\nget_pixel(\nclearscreen();\nF?   colors\nred\ngreen\nblue\nmagenta\ncyan\nyellow\nwhite\nfilled\nF<   lists\nmakelist(\nrange(\nseq(\nlen(\nappend(\nranv(\nsort(\napply(\n\nF=   program\n:\n&\n#\nhex(\nbin(\nf(x):=\ndebug(\npython(\nF@ mat\n[A]\n[B]\n[C]\n[D]\n[E]\n[F]\n[G]\n[H]";
 #endif
 
 #endif
@@ -3341,6 +3439,16 @@ void console_displine(int i,int redraw_mode){
     // cursor line
     if ((redraw_mode & 1)==0)
       drawRectangle(0,i*vfontsize+STATUS_AREA_PX,LCD_WIDTH_PX,vfontsize,_WHITE);
+#ifdef ASSISTANT
+    if (l==Last_Line && !curline.readonly && curline.type==LINE_TYPE_INPUT && (!curline.str || !curline.str[0])){
+      // the command line empty: a hint (not a command: grey on light yellow, colors of the
+      // calculator's palette: 50960 is its index 126, 33032 its index 69)
+      const char * h=lang?"Entrer expression, curseur bas: assistant":"Enter expression, cursor down: assistant";
+      const int w=os_draw_string_small(0,0,COLOR_BLACK,COLOR_WHITE,h,1);
+      drawRectangle(6,i*vfontsize+STATUS_AREA_PX+1,w+8,vfontsize-2,50960);
+      os_draw_string_small(10,i*vfontsize+(vfontsize-8)/2,33032,50960,h);
+    }
+#endif
     if (curline.type == LINE_TYPE_INPUT || (curline.type == LINE_TYPE_OUTPUT && curline.disp_len >= COL_DISP_MAX)){
       locate(1, i + 1);
       if (curline.readonly){
